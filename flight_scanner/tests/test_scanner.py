@@ -28,6 +28,17 @@ class ParseNightsTest(unittest.TestCase):
             scanner.parse_nights("9-5")
 
 
+class ResolveAirportsTest(unittest.TestCase):
+    def test_aliases_and_codes(self):
+        self.assertEqual(scanner.resolve_airports("nyc"), "JFK,EWR,LGA")
+        self.assertEqual(scanner.resolve_airports(" phl "), "PHL")
+        self.assertEqual(scanner.resolve_airports("phl, bos"), "PHL,BOS")
+
+    def test_rejects_city_names(self):
+        with self.assertRaises(ValueError):
+            scanner.resolve_airports("Philadelphia")
+
+
 class DatePairsTest(unittest.TestCase):
     def test_pairs_with_step(self):
         pairs = scanner.date_pairs(date(2026, 11, 1), date(2026, 11, 5), [3, 4], step=2)
@@ -67,9 +78,19 @@ class ScanTest(unittest.TestCase):
         fares = scanner.scan(Fake(), pairs)
         self.assertEqual([f.depart.day for f in fares], [3, 1])
 
+    def test_serpapi_uses_custom_airports(self):
+        p = scanner.SerpApiProvider("k", "USD", 1, origin="PHL", dest="LHR")
+        params = p._params(date(2026, 11, 1), date(2026, 11, 8))
+        self.assertEqual((params["departure_id"], params["arrival_id"]), ("PHL", "LHR"))
+
     def test_demo_end_to_end(self):
         self.assertEqual(scanner.main(["--demo", "--start", "2099-01-01", "--end", "2099-01-05",
                                        "--nights", "6-8", "--grid"]), 0)
+
+
+    def test_demo_from_philadelphia(self):
+        self.assertEqual(scanner.main(["--demo", "--from", "PHL", "--start", "2099-01-01",
+                                       "--end", "2099-01-03"]), 0)
 
 
 if __name__ == "__main__":

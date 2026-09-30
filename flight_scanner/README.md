@@ -1,4 +1,4 @@
-# NYC ⇄ London nonstop flight scanner
+# Nonstop round-trip flight scanner (default NYC ⇄ London)
 
 Finds the cheapest **nonstop round-trip** dates from New York (JFK/EWR/LGA) to
 London (LHR/LGW/LCY/STN/LTN). It checks every departure date and trip length
@@ -22,6 +22,9 @@ python scanner.py
 # Departures Nov 1 – Dec 15, trips of 5 to 9 nights, checking every 2nd day, with a price grid
 python scanner.py --start 2026-11-01 --end 2026-12-15 --nights 5-9 --step 2 --grid --max-searches 200
 
+# Fly from Philadelphia instead (use airport codes; separate several with commas)
+python scanner.py --from PHL --start 2026-12-01 --end 2026-12-14
+
 # Try it without an API key (fake prices)
 python scanner.py --demo --grid --nights 6-8
 ```
@@ -34,6 +37,8 @@ Each (departure date, trip length) pair costs **one API search**. For example,
 
 | Flag | Default | Meaning |
 |---|---|---|
+| `--from` | `NYC` (JFK,EWR,LGA) | Departure airport code(s), e.g. `PHL` or `PHL,EWR` |
+| `--to` | `LON` (all London airports) | Destination airport code(s), e.g. `LHR` |
 | `--start` / `--end` | today+14d / start+30d | Range of departure dates |
 | `--nights` | `7` | Trip length, e.g. `7` or `5-9` |
 | `--step` | `1` | Check every Nth departure day |

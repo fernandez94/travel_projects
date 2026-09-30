@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scan for the cheapest nonstop round-trip dates between NYC and London.
+"""Scan for the cheapest nonstop round-trip dates between two cities (default NYC ⇄ London).
 
 Uses SerpApi's Google Flights engine (https://serpapi.com/google-flights-api).
 Every (departure date, trip length) combination costs one API search, so the
@@ -8,6 +8,7 @@ scanner caches responses on disk and refuses to exceed --max-searches.
 Usage:
     export SERPAPI_KEY=...
     python scanner.py --start 2026-11-01 --end 2026-12-15 --nights 5-9
+    python scanner.py --from PHL --start 2026-11-01   # from Philadelphia instead
     python scanner.py --demo          # fake prices, no API key needed
 """
 from __future__ import annotations
@@ -27,6 +28,8 @@ from pathlib import Path
 
 NYC_AIRPORTS = "JFK,EWR,LGA"
 LONDON_AIRPORTS = "LHR,LGW,LCY,STN,LTN"
+# Shortcuts for multi-airport cities; anything else is passed through as airport codes.
+CITY_ALIASES = {"NYC": NYC_AIRPORTS, "LON": LONDON_AIRPORTS}
 SERPAPI_URL = "https://serpapi.com/search.json"
 CACHE_DIR = Path(__file__).parent / ".cache"
 
@@ -63,6 +66,17 @@ def date_pairs(start: date, end: date, nights: list[int], step: int = 1) -> list
     return pairs
 
 
+def resolve_airports(spec: str) -> str:
+    """'nyc' -> 'JFK,EWR,LGA'; ' phl , bos ' -> 'PHL,BOS'."""
+    spec = spec.strip().upper()
+    if spec in CITY_ALIASES:
+        return CITY_ALIASES[spec]
+    codes = [c.strip() for c in spec.split(",") if c.strip()]
+    if not codes or any(len(c) != 3 or not c.isalpha() for c in codes):
+        raise ValueError(f"expected 3-letter airport codes like PHL or JFK,EWR, got {spec!r}")
+    return ",".join(codes)
+
+
 def cheapest_nonstop(payload: dict, depart: date, ret: date) -> Fare | None:
     """Pick the cheapest nonstop itinerary out of a SerpApi Google Flights response.
 
@@ -89,8 +103,11 @@ def cheapest_nonstop(payload: dict, depart: date, ret: date) -> Fare | None:
 
 
 class SerpApiProvider:
-    def __init__(self, api_key: str, currency: str, adults: int, use_cache: bool = True):
+    def __init__(self, api_key: str, currency: str, adults: int, use_cache: bool = True,
+                 origin: str = NYC_AIRPORTS, dest: str = LONDON_AIRPORTS):
         self.api_key = api_key
+        self.origin = origin
+        self.dest = dest
         self.currency = currency
         self.adults = adults
         self.use_cache = use_cache
@@ -98,8 +115,8 @@ class SerpApiProvider:
     def _params(self, depart: date, ret: date) -> dict:
         return {
             "engine": "google_flights",
-            "departure_id": NYC_AIRPORTS,
-            "arrival_id": LONDON_AIRPORTS,
+            "departure_id": self.origin,
+            "arrival_id": self.dest,
             "outbound_date": depart.isoformat(),
             "return_date": ret.isoformat(),
             "type": "1",  # round trip
@@ -133,13 +150,16 @@ class SerpApiProvider:
 class DemoProvider:
     """Deterministic fake fares so the tool can be tried without an API key."""
 
+    def __init__(self, origin: str = NYC_AIRPORTS, dest: str = LONDON_AIRPORTS):
+        self.route = f"{origin.split(',')[0]}→{dest.split(',')[0]}"
+
     def search(self, depart: date, ret: date) -> Fare | None:
         rng = random.Random(f"{depart}{ret}")
         base = 520 + 180 * (depart.month in (6, 7, 8, 12))
         weekday_bump = 60 if depart.weekday() in (4, 5, 6) else 0
         price = base + weekday_bump + rng.randint(0, 250)
         airline = rng.choice(["British Airways", "Virgin Atlantic", "JetBlue", "American", "Delta"])
-        return Fare(depart, ret, price, airline, "JFK→LHR")
+        return Fare(depart, ret, price, airline, self.route)
 
 
 def scan(provider, pairs: list[tuple[date, date]], workers: int = 4) -> list[Fare]:
@@ -183,7 +203,11 @@ def format_grid(fares: list[Fare], nights: list[int]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     today = date.today()
-    ap = argparse.ArgumentParser(description="Find the cheapest nonstop NYC ⇄ London round-trip dates.")
+    ap = argparse.ArgumentParser(description="Find the cheapest nonstop round-trip dates (default NYC ⇄ London).")
+    ap.add_argument("--from", dest="origin", default="NYC",
+                    help="origin airport code(s), e.g. PHL or JFK,EWR (default: NYC = JFK,EWR,LGA)")
+    ap.add_argument("--to", dest="dest", default="LON",
+                    help="destination airport code(s), e.g. LHR (default: LON = all London airports)")
     ap.add_argument("--start", type=date.fromisoformat, default=today + timedelta(days=14),
                     help="earliest departure date (YYYY-MM-DD, default: 2 weeks from today)")
     ap.add_argument("--end", type=date.fromisoformat, default=None,
@@ -207,9 +231,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.start < today:
         ap.error("--start is in the past")
 
+    try:
+        origin, dest = resolve_airports(args.origin), resolve_airports(args.dest)
+    except ValueError as exc:
+        ap.error(str(exc))
+
     pairs = date_pairs(args.start, end, nights, args.step)
     if args.demo:
-        provider = DemoProvider()
+        provider = DemoProvider(origin, dest)
     else:
         api_key = os.environ.get("SERPAPI_KEY")
         if not api_key:
@@ -217,9 +246,10 @@ def main(argv: list[str] | None = None) -> int:
         if len(pairs) > args.max_searches:
             ap.error(f"this scan needs {len(pairs)} searches (> --max-searches {args.max_searches}); "
                      "narrow the dates, use --step, or raise --max-searches")
-        provider = SerpApiProvider(api_key, args.currency, args.adults, use_cache=not args.no_cache)
+        provider = SerpApiProvider(api_key, args.currency, args.adults, use_cache=not args.no_cache,
+                                   origin=origin, dest=dest)
 
-    print(f"Scanning {len(pairs)} nonstop round trips NYC ⇄ London "
+    print(f"Scanning {len(pairs)} nonstop round trips {origin} ⇄ {dest} "
           f"(depart {args.start} … {end}, {args.nights} nights)"
           f"{' [DEMO PRICES]' if args.demo else ''}\n")
     fares = scan(provider, pairs)
