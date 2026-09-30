@@ -25,6 +25,10 @@ python scanner.py --start 2026-11-01 --end 2026-12-15 --nights 5-9 --step 2 --gr
 # Fly from Philadelphia instead (use airport codes; separate several with commas)
 python scanner.py --from PHL --start 2026-12-01 --end 2026-12-14
 
+# Must be in London Mar 25-28: leave Mar 18-24, come back Mar 28-Apr 4
+python scanner.py --start 2027-03-18 --end 2027-03-24 --nights 4-17 \
+    --return-from 2027-03-28 --return-to 2027-04-04 --step 2 --grid
+
 # Try it without an API key (fake prices)
 python scanner.py --demo --grid --nights 6-8
 ```
@@ -40,6 +44,7 @@ Each (departure date, trip length) pair costs **one API search**. For example,
 | `--from` | `NYC` (JFK,EWR,LGA) | Departure airport code(s), e.g. `PHL` or `PHL,EWR` |
 | `--to` | `LON` (all London airports) | Destination airport code(s), e.g. `LHR` |
 | `--start` / `--end` | today+14d / start+30d | Range of departure dates |
+| `--return-from` / `--return-to` | none | Only keep trips that come back within this window (e.g. a fixed event) |
 | `--nights` | `7` | Trip length, e.g. `7` or `5-9` |
 | `--step` | `1` | Check every Nth departure day |
 | `--currency` | `USD` | Currency for prices |

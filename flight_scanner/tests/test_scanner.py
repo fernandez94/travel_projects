@@ -88,6 +88,25 @@ class ScanTest(unittest.TestCase):
                                        "--nights", "6-8", "--grid"]), 0)
 
 
+    def test_return_window_filters_pairs(self):
+        seen = []
+
+        class Recorder:
+            def search(self, d, r):
+                seen.append((d, r))
+                return scanner.Fare(d, r, 500, "X", "JFK→LHR")
+
+        orig = scanner.DemoProvider
+        scanner.DemoProvider = lambda *a: Recorder()
+        try:
+            scanner.main(["--demo", "--start", "2099-03-20", "--end", "2099-03-24", "--nights", "3-10",
+                          "--return-from", "2099-03-28", "--return-to", "2099-03-30"])
+        finally:
+            scanner.DemoProvider = orig
+        self.assertTrue(seen)
+        self.assertTrue(all(date(2099, 3, 28) <= r <= date(2099, 3, 30) for _, r in seen))
+        self.assertEqual(len(seen), 15)  # 5 departure days x 3 valid return days
+
     def test_demo_from_philadelphia(self):
         self.assertEqual(scanner.main(["--demo", "--from", "PHL", "--start", "2099-01-01",
                                        "--end", "2099-01-03"]), 0)

@@ -213,6 +213,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--end", type=date.fromisoformat, default=None,
                     help="latest departure date (default: start + 30 days)")
     ap.add_argument("--nights", default="7", help="trip length in nights, e.g. 7 or 5-9 (default: 7)")
+    ap.add_argument("--return-from", type=date.fromisoformat, default=None,
+                    help="only consider return flights on or after this date (YYYY-MM-DD)")
+    ap.add_argument("--return-to", type=date.fromisoformat, default=None,
+                    help="only consider return flights on or before this date (YYYY-MM-DD)")
     ap.add_argument("--step", type=int, default=1, help="check every Nth departure day (default: 1)")
     ap.add_argument("--currency", default="USD")
     ap.add_argument("--adults", type=int, default=1)
@@ -236,7 +240,11 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         ap.error(str(exc))
 
-    pairs = date_pairs(args.start, end, nights, args.step)
+    pairs = [(d, r) for d, r in date_pairs(args.start, end, nights, args.step)
+             if (args.return_from is None or r >= args.return_from)
+             and (args.return_to is None or r <= args.return_to)]
+    if not pairs:
+        ap.error("no date combinations fit those departure dates, nights and return window")
     if args.demo:
         provider = DemoProvider(origin, dest)
     else:
