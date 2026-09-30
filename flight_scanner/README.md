@@ -1,0 +1,49 @@
+# NYC ⇄ London nonstop flight scanner
+
+Finds the cheapest **nonstop round-trip** dates from New York (JFK/EWR/LGA) to
+London (LHR/LGW/LCY/STN/LTN). It checks every departure date and trip length
+you give it, then ranks the fares from cheapest to most expensive.
+
+Prices come from Google Flights through [SerpApi](https://serpapi.com/google-flights-api).
+It uses only the Python standard library (Python 3.10+).
+
+## Setup
+
+1. Get a free API key at https://serpapi.com. The free plan covers a limited
+   number of searches per month.
+2. `export SERPAPI_KEY=your_key`
+
+## Usage
+
+```bash
+# 7-night trips departing any day in the next month (default window)
+python scanner.py
+
+# Departures Nov 1 – Dec 15, trips of 5 to 9 nights, checking every 2nd day, with a price grid
+python scanner.py --start 2026-11-01 --end 2026-12-15 --nights 5-9 --step 2 --grid --max-searches 200
+
+# Try it without an API key (fake prices)
+python scanner.py --demo --grid --nights 6-8
+```
+
+Each (departure date, trip length) pair costs **one API search**. For example,
+30 departure days × 5 trip lengths = 150 searches. The scanner:
+- refuses to run if a scan needs more than `--max-searches` searches (default 100)
+- caches responses in `.cache/`, so running the same query again is free
+  (use `--no-cache` to get fresh prices)
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--start` / `--end` | today+14d / start+30d | Range of departure dates |
+| `--nights` | `7` | Trip length, e.g. `7` or `5-9` |
+| `--step` | `1` | Check every Nth departure day |
+| `--currency` | `USD` | Currency for prices |
+| `--adults` | `1` | Number of passengers |
+| `--top` | `10` | How many of the cheapest options to list |
+| `--grid` | off | Also print a departure-date × nights price grid |
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
