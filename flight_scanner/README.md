@@ -1,4 +1,4 @@
-# Nonstop round-trip flight scanner (default NYC ⇄ London)
+# Nonstop flight scanner (default NYC ⇄ London round trips)
 
 Finds the cheapest **nonstop round-trip** dates from New York (JFK/EWR/LGA) to
 London (LHR/LGW/LCY/STN/LTN). It checks every departure date and trip length
@@ -29,6 +29,10 @@ python scanner.py --from PHL --start 2026-12-01 --end 2026-12-14
 python scanner.py --start 2027-03-18 --end 2027-03-24 --nights 4-17 \
     --return-from 2027-03-28 --return-to 2027-04-04 --step 2 --grid
 
+# One-way flights, e.g. into London and home from Paris (open-jaw): run one scan per direction
+python scanner.py --one-way --from NYC --to LON --start 2027-03-20 --end 2027-03-24
+python scanner.py --one-way --from PAR --to NYC --start 2027-03-30 --end 2027-04-02
+
 # Try it without an API key (fake prices)
 python scanner.py --demo --grid --nights 6-8
 ```
@@ -41,8 +45,9 @@ Each (departure date, trip length) pair costs **one API search**. For example,
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--from` | `NYC` (JFK,EWR,LGA) | Departure airport code(s), e.g. `PHL` or `PHL,EWR` |
-| `--to` | `LON` (all London airports) | Destination airport code(s), e.g. `LHR` |
+| `--one-way` | off | Search one-way flights (one search per departure day) instead of round trips |
+| `--from` | `NYC` (JFK,EWR,LGA) | Departure airport code(s), e.g. `PHL` or `PHL,EWR`; `NYC`, `LON`, `PAR` are shortcuts |
+| `--to` | `LON` (all London airports) | Destination airport code(s), e.g. `LHR` or `PAR` |
 | `--start` / `--end` | today+14d / start+30d | Range of departure dates |
 | `--return-from` / `--return-to` | none | Only keep trips that come back within this window (e.g. a fixed event) |
 | `--nights` | `7` | Trip length, e.g. `7` or `5-9` |

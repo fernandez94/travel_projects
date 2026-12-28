@@ -34,6 +34,9 @@ class ResolveAirportsTest(unittest.TestCase):
         self.assertEqual(scanner.resolve_airports(" phl "), "PHL")
         self.assertEqual(scanner.resolve_airports("phl, bos"), "PHL,BOS")
 
+    def test_paris_alias(self):
+        self.assertEqual(scanner.resolve_airports("par"), "CDG,ORY")
+
     def test_rejects_city_names(self):
         with self.assertRaises(ValueError):
             scanner.resolve_airports("Philadelphia")
@@ -106,6 +109,27 @@ class ScanTest(unittest.TestCase):
         self.assertTrue(seen)
         self.assertTrue(all(date(2099, 3, 28) <= r <= date(2099, 3, 30) for _, r in seen))
         self.assertEqual(len(seen), 15)  # 5 departure days x 3 valid return days
+
+    def test_serpapi_one_way_params(self):
+        p = scanner.SerpApiProvider("k", "USD", 1, origin="CDG,ORY", dest="JFK,EWR,LGA")
+        params = p._params(date(2027, 4, 1), None)
+        self.assertEqual(params["type"], "2")
+        self.assertNotIn("return_date", params)
+
+    def test_one_way_dates_and_fare(self):
+        pairs = scanner.one_way_dates(date(2027, 3, 30), date(2027, 4, 2))
+        self.assertEqual(pairs, [(date(2027, 3, 30) + scanner.timedelta(days=i), None) for i in range(4)])
+        payload = {"best_flights": [option(415, [("French Bee", "ORY", "EWR")])]}
+        fare = scanner.cheapest_nonstop(payload, date(2027, 4, 1), None)
+        self.assertEqual((fare.price, fare.nights, fare.route), (415, None, "ORY→EWR"))
+
+    def test_demo_one_way_end_to_end(self):
+        self.assertEqual(scanner.main(["--demo", "--one-way", "--from", "PAR", "--to", "NYC",
+                                       "--start", "2099-03-30", "--end", "2099-04-02", "--grid"]), 0)
+
+    def test_one_way_rejects_return_window(self):
+        with self.assertRaises(SystemExit):
+            scanner.main(["--demo", "--one-way", "--start", "2099-03-30", "--return-from", "2099-04-01"])
 
     def test_demo_from_philadelphia(self):
         self.assertEqual(scanner.main(["--demo", "--from", "PHL", "--start", "2099-01-01",

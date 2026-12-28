@@ -9,6 +9,7 @@ Usage:
     export SERPAPI_KEY=...
     python scanner.py --start 2026-11-01 --end 2026-12-15 --nights 5-9
     python scanner.py --from PHL --start 2026-11-01   # from Philadelphia instead
+    python scanner.py --one-way --from PAR --to NYC --start 2027-03-30 --end 2027-04-02
     python scanner.py --demo          # fake prices, no API key needed
 """
 from __future__ import annotations
@@ -28,8 +29,9 @@ from pathlib import Path
 
 NYC_AIRPORTS = "JFK,EWR,LGA"
 LONDON_AIRPORTS = "LHR,LGW,LCY,STN,LTN"
+PARIS_AIRPORTS = "CDG,ORY"
 # Shortcuts for multi-airport cities; anything else is passed through as airport codes.
-CITY_ALIASES = {"NYC": NYC_AIRPORTS, "LON": LONDON_AIRPORTS}
+CITY_ALIASES = {"NYC": NYC_AIRPORTS, "LON": LONDON_AIRPORTS, "PAR": PARIS_AIRPORTS}
 SERPAPI_URL = "https://serpapi.com/search.json"
 CACHE_DIR = Path(__file__).parent / ".cache"
 
@@ -37,14 +39,14 @@ CACHE_DIR = Path(__file__).parent / ".cache"
 @dataclass(frozen=True)
 class Fare:
     depart: date
-    ret: date
+    ret: date | None  # None for a one-way fare
     price: int
     airline: str
     route: str
 
     @property
-    def nights(self) -> int:
-        return (self.ret - self.depart).days
+    def nights(self) -> int | None:
+        return None if self.ret is None else (self.ret - self.depart).days
 
 
 def parse_nights(spec: str) -> list[int]:
@@ -66,6 +68,11 @@ def date_pairs(start: date, end: date, nights: list[int], step: int = 1) -> list
     return pairs
 
 
+def one_way_dates(start: date, end: date, step: int = 1) -> list[tuple[date, None]]:
+    """(depart, None) for every `step`-th day in [start, end]."""
+    return [(start + timedelta(days=i), None) for i in range(0, (end - start).days + 1, step)]
+
+
 def resolve_airports(spec: str) -> str:
     """'nyc' -> 'JFK,EWR,LGA'; ' phl , bos ' -> 'PHL,BOS'."""
     spec = spec.strip().upper()
@@ -77,10 +84,11 @@ def resolve_airports(spec: str) -> str:
     return ",".join(codes)
 
 
-def cheapest_nonstop(payload: dict, depart: date, ret: date) -> Fare | None:
+def cheapest_nonstop(payload: dict, depart: date, ret: date | None) -> Fare | None:
     """Pick the cheapest nonstop itinerary out of a SerpApi Google Flights response.
 
-    For round trips, the listed price is the full round-trip fare. We request
+    For round trips, the listed price is the full round-trip fare; for one-way
+    searches (ret=None) it is the one-way fare. We request
     stops=1 (nonstop only) but still double-check each option has one segment.
     """
     best = None
@@ -112,21 +120,23 @@ class SerpApiProvider:
         self.adults = adults
         self.use_cache = use_cache
 
-    def _params(self, depart: date, ret: date) -> dict:
-        return {
+    def _params(self, depart: date, ret: date | None) -> dict:
+        params = {
             "engine": "google_flights",
             "departure_id": self.origin,
             "arrival_id": self.dest,
             "outbound_date": depart.isoformat(),
-            "return_date": ret.isoformat(),
-            "type": "1",  # round trip
+            "type": "2" if ret is None else "1",  # 2 = one way, 1 = round trip
             "stops": "1",  # nonstop only
             "currency": self.currency,
             "adults": str(self.adults),
             "hl": "en",
         }
+        if ret is not None:
+            params["return_date"] = ret.isoformat()
+        return params
 
-    def search(self, depart: date, ret: date) -> Fare | None:
+    def search(self, depart: date, ret: date | None) -> Fare | None:
         params = self._params(depart, ret)
         key = hashlib.sha1(json.dumps(params, sort_keys=True).encode()).hexdigest()
         cache_file = CACHE_DIR / f"{key}.json"
@@ -153,9 +163,9 @@ class DemoProvider:
     def __init__(self, origin: str = NYC_AIRPORTS, dest: str = LONDON_AIRPORTS):
         self.route = f"{origin.split(',')[0]}→{dest.split(',')[0]}"
 
-    def search(self, depart: date, ret: date) -> Fare | None:
+    def search(self, depart: date, ret: date | None) -> Fare | None:
         rng = random.Random(f"{depart}{ret}")
-        base = 520 + 180 * (depart.month in (6, 7, 8, 12))
+        base = (520 if ret else 260) + 180 * (depart.month in (6, 7, 8, 12))
         weekday_bump = 60 if depart.weekday() in (4, 5, 6) else 0
         price = base + weekday_bump + rng.randint(0, 250)
         airline = rng.choice(["British Airways", "Virgin Atlantic", "JetBlue", "American", "Delta"])
@@ -167,7 +177,7 @@ def scan(provider, pairs: list[tuple[date, date]], workers: int = 4) -> list[Far
         try:
             return provider.search(*pair)
         except Exception as exc:  # keep scanning if a single date fails
-            print(f"  ! {pair[0]} → {pair[1]}: {exc}", file=sys.stderr)
+            print(f"  ! {pair[0]}{f' → {pair[1]}' if pair[1] else ''}: {exc}", file=sys.stderr)
             return None
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -176,6 +186,11 @@ def scan(provider, pairs: list[tuple[date, date]], workers: int = 4) -> list[Far
 
 
 def format_table(fares: list[Fare], currency: str, top: int) -> str:
+    if fares and fares[0].ret is None:
+        lines = [f"{'#':>3}  {'Depart':<15}  {'Price':>9}  Airline / route"]
+        for i, f in enumerate(fares[:top], 1):
+            lines.append(f"{i:>3}  {f.depart:%a %d %b %Y}  {f.price:>5} {currency}  {f.airline} {f.route}")
+        return "\n".join(lines)
     lines = [f"{'#':>3}  {'Depart':<15} {'Return':<15} {'Nights':>6}  {'Price':>9}  Airline / route"]
     for i, f in enumerate(fares[:top], 1):
         lines.append(
@@ -203,11 +218,13 @@ def format_grid(fares: list[Fare], nights: list[int]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     today = date.today()
-    ap = argparse.ArgumentParser(description="Find the cheapest nonstop round-trip dates (default NYC ⇄ London).")
+    ap = argparse.ArgumentParser(description="Find the cheapest nonstop flight dates (default: NYC ⇄ London round trips).")
+    ap.add_argument("--one-way", action="store_true",
+                    help="search one-way flights instead of round trips (--nights and return options don't apply)")
     ap.add_argument("--from", dest="origin", default="NYC",
-                    help="origin airport code(s), e.g. PHL or JFK,EWR (default: NYC = JFK,EWR,LGA)")
+                    help="origin airport code(s), e.g. PHL or JFK,EWR, or NYC / LON / PAR (default: NYC)")
     ap.add_argument("--to", dest="dest", default="LON",
-                    help="destination airport code(s), e.g. LHR (default: LON = all London airports)")
+                    help="destination airport code(s), e.g. LHR, or NYC / LON / PAR (default: LON = all London airports)")
     ap.add_argument("--start", type=date.fromisoformat, default=today + timedelta(days=14),
                     help="earliest departure date (YYYY-MM-DD, default: 2 weeks from today)")
     ap.add_argument("--end", type=date.fromisoformat, default=None,
@@ -240,9 +257,14 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         ap.error(str(exc))
 
-    pairs = [(d, r) for d, r in date_pairs(args.start, end, nights, args.step)
-             if (args.return_from is None or r >= args.return_from)
-             and (args.return_to is None or r <= args.return_to)]
+    if args.one_way:
+        if args.return_from or args.return_to:
+            ap.error("--return-from/--return-to don't apply to --one-way searches")
+        pairs = one_way_dates(args.start, end, args.step)
+    else:
+        pairs = [(d, r) for d, r in date_pairs(args.start, end, nights, args.step)
+                 if (args.return_from is None or r >= args.return_from)
+                 and (args.return_to is None or r <= args.return_to)]
     if not pairs:
         ap.error("no date combinations fit those departure dates, nights and return window")
     if args.demo:
@@ -257,8 +279,9 @@ def main(argv: list[str] | None = None) -> int:
         provider = SerpApiProvider(api_key, args.currency, args.adults, use_cache=not args.no_cache,
                                    origin=origin, dest=dest)
 
-    print(f"Scanning {len(pairs)} nonstop round trips {origin} ⇄ {dest} "
-          f"(depart {args.start} … {end}, {args.nights} nights)"
+    kind = f"one-way flights {origin} → {dest}" if args.one_way else f"round trips {origin} ⇄ {dest}"
+    trip = "" if args.one_way else f", {args.nights} nights"
+    print(f"Scanning {len(pairs)} nonstop {kind} (depart {args.start} … {end}{trip})"
           f"{' [DEMO PRICES]' if args.demo else ''}\n")
     fares = scan(provider, pairs)
     if not fares:
@@ -266,11 +289,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(format_table(fares, args.currency, args.top))
-    if args.grid:
+    if args.grid and not args.one_way:
         print("\n" + format_grid(fares, nights))
     best = fares[0]
-    print(f"\nCheapest: {best.depart:%a %d %b} → {best.ret:%a %d %b} "
-          f"({best.nights} nights) for {best.price} {args.currency} on {best.airline}")
+    when = (f"{best.depart:%a %d %b} (one way)" if best.ret is None
+            else f"{best.depart:%a %d %b} → {best.ret:%a %d %b} ({best.nights} nights)")
+    print(f"\nCheapest: {when} for {best.price} {args.currency} on {best.airline}")
     return 0
 
 
