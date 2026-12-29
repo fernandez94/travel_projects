@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>London & Paris countdown</title>
+<meta name="claude:search" content="A trip countdown and shared to-do list for a spring trip to London and Paris. It shows the days left until the flight, a timeline of the trip, and a checklist of bookings, documents and plans that both travellers can tick off and add to. Bold red countdown band over a clean white checklist, like a travel planner or departure board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* ---- Colours: London red for the countdown, Paris blue as the accent ---- */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#121212);--ink:light-dark(#16161a,#f1f0ee);--soft:light-dark(#62626b,#a5a5ad);
+  --line:light-dark(#e4e4e8,#2c2c31);--red:#c8102e;--blue:light-dark(#1f4fbf,#7da2ff);--wed:light-dark(#16161a,#f1f0ee)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+
+/* ---- The red countdown band ---- */
+header{background:var(--red);color:#fff;padding:36px 0 32px}
+header p{margin:0;font-weight:600}
+.big{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:6px 0 2px}
+.big b{font-size:clamp(88px,22vw,200px);line-height:.9;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.big span{font-size:clamp(22px,4vw,34px);font-weight:800;line-height:1.05}
+.clock{font-variant-numeric:tabular-nums;opacity:.9}
+.also{display:flex;gap:10px 28px;flex-wrap:wrap;margin-top:18px}
+.also div{font-weight:600}.also strong{font-size:28px;font-weight:800;margin-right:6px}
+
+/* ---- Trip timeline: one row of coloured blocks, widths are % of the 10 days ---- */
+.tl{margin:28px 0 8px}
+.bar{display:flex;height:54px;border-radius:6px;overflow:hidden}
+.bar div{display:flex;align-items:center;padding:0 10px;font-size:14px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden}
+.days{position:relative;height:20px;font-size:13px;color:var(--soft);margin-top:6px}
+.days span{position:absolute;top:0;white-space:nowrap}
+
+/* ---- Checklist ---- */
+h2{font-size:clamp(26px,4vw,34px);line-height:1.05;margin:36px 0 6px}
+.prog{display:flex;align-items:center;gap:14px;margin-bottom:8px;color:var(--soft)}
+.prog .track{flex:1;height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.prog .fill{height:100%;background:var(--blue);width:0;transition:width .3s}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 40px}
+h3{font-size:17px;margin:22px 0 4px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+li input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--blue);flex:none;cursor:pointer}
+li label{flex:1;cursor:pointer}
+li small{display:block;color:var(--soft);font-size:13px}
+li.done label{color:var(--soft);text-decoration:line-through}
+li button{background:none;border:0;color:var(--soft);font:inherit;font-size:13px;cursor:pointer;min-height:32px}
+form{display:flex;gap:8px;margin:14px 0 6px;flex-wrap:wrap}
+form input{flex:1 1 220px;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
+form button{font:inherit;font-weight:600;padding:0 18px;min-height:44px;border:0;border-radius:6px;background:var(--blue);color:#fff;cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.note{font-size:13px;color:var(--soft);margin:8px 0 40px}
+@media(prefers-reduced-motion:reduce){.prog .fill{transition:none}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p>Until we fly to London · Mon Mar 22, 2027</p>
+    <div class="big"><b id="days">–</b><span>days<br>to go</span></div>
+    <p class="clock" id="clock"></p>
+    <div class="also">
+      <div><strong id="toWedding">–</strong>days to the wedding</div>
+      <div><strong id="toParis">–</strong>days to Paris</div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="tl" aria-label="Trip timeline">
+    <div class="bar" id="bar"></div>
+    <div class="days" id="dates"></div>
+  </section>
+
+  <h2>Our to-do list</h2>
+  <div class="prog"><span id="count">0 of 0 done</span><div class="track"><div class="fill" id="fill"></div></div></div>
+  <p class="note" id="status" style="margin:0">Loading saved ticks…</p>
+
+  <div class="groups" id="groups"></div>
+
+  <h3>Our extras</h3>
+  <ul id="extras"></ul>
+  <form id="addForm">
+    <input id="newItem" placeholder="Add something, e.g. book dinner in Montmartre" maxlength="140" autocomplete="off" aria-label="New to-do">
+    <button type="submit">Add</button>
+  </form>
+  <p class="note">Ticks and added items are saved and shared with everyone this page is shared with. Prices are from a Dec 29, 2026 check.</p>
+</main>
+
+<script>
+{
+// ===== 1. The trip's key dates (months count from 0, so 2 = March) =====
+const FLY = new Date(2027, 2, 22);      // flight to London
+const WEDDING = new Date(2027, 2, 25);  // wedding weekend starts
+const PARIS = new Date(2027, 2, 29);    // Eurostar to Paris
+
+// ===== 2. Timeline blocks: name, nights, colour =====
+const STAGES = [
+  ["London", 3, "var(--red)", "Mar 22"],
+  ["Wedding weekend", 4, "var(--wed)", "Mar 25"],
+  ["Paris", 3, "var(--blue)", "Mar 29"],
+];
+
+// ===== 3. The starter checklist. Each item needs a unique id, which is how its tick is saved. =====
+const GROUPS = [
+  ["Book", [
+    ["flight-out", "Flight to London, Mar 22", "Cheapest nonstop for 2 was about $817"],
+    ["flight-home", "Flight home from Paris, Apr 1", "French Bee Orly → Newark was about $834 for 2"],
+    ["eurostar", "Eurostar London → Paris, Mon Mar 29"],
+    ["hotel-london", "London hotel, Mar 22–29"],
+    ["hotel-paris", "Paris hotel, Mar 29–Apr 1"],
+  ]],
+  ["Documents", [
+    ["passports", "Check both passports", "For France: valid 3+ months after we leave, issued within the last 10 years"],
+    ["uk-eta", "UK ETA for both of us", "Apply online before the trip"],
+    ["etias", "Check whether ETIAS is needed yet for France"],
+    ["insurance", "Travel insurance"],
+  ]],
+  ["Wedding", [
+    ["rsvp", "RSVP"],
+    ["gift", "Wedding gift"],
+    ["outfits", "Wedding outfits, and how they'll travel"],
+  ]],
+  ["Paris plans", [
+    ["louvre", "Louvre timed tickets for Wed Mar 31", "The Louvre is closed on Tuesdays"],
+    ["eiffel", "Eiffel Tower tickets for Tue Mar 30"],
+  ]],
+  ["Before we go", [
+    ["card", "Card with no foreign transaction fees"],
+    ["phone", "Phone plan or eSIM for the UK and France"],
+    ["adapters", "Plug adapters (UK type G, France type E)"],
+    ["pack", "Pack!"],
+  ]],
+];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DAY = 86400000;
+
+// ===== 4. Countdown: recalculated every second =====
+function daysUntil(d) { return Math.max(0, Math.ceil((d - new Date()) / DAY)); }
+function tick() {
+  const ms = Math.max(0, FLY - new Date());
+  $("days").textContent = Math.floor(ms / DAY);
+  const h = Math.floor(ms / 3600000) % 24, m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
+  $("clock").textContent = `and ${h} h ${m} min ${s} s`;
+  $("toWedding").textContent = daysUntil(WEDDING);
+  $("toParis").textContent = daysUntil(PARIS);
+}
+tick();
+setInterval(tick, 1000);
+
+// ===== 5. Timeline: each block's width is its share of the 10 nights =====
+const total = STAGES.reduce((n, s) => n + s[1], 0);
+$("bar").innerHTML = STAGES.map(([name, nights, colour]) =>
+  `<div style="width:${nights / total * 100}%;background:${colour}" title="${name}">${name}</div>`).join("");
+// Each date sits where its block starts; the last one marks the end of the trip.
+let start = 0;
+$("dates").innerHTML = STAGES.map(([, nights, , label]) => {
+  const html = `<span style="left:${start / total * 100}%">${label}</span>`;
+  start += nights;
+  return html;
+}).join("") + `<span style="right:0">Apr 1</span>`;
+
+// ===== 6. Draw the starter checklist once; ticks are filled in from the database =====
+$("groups").innerHTML = GROUPS.map(([title, items]) => `
+  <div><h3>${title}</h3><ul>${items.map(([id, text, note]) => `
+    <li id="row-${id}"><input type="checkbox" id="c-${id}" data-id="${id}" disabled>
+      <label for="c-${id}">${text}${note ? `<small>${note}</small>` : ""}</label></li>`).join("")}
+  </ul></div>`).join("");
+
+let ticks = {};    // starter item id -> true/false, from the database
+let extras = [];   // items you added: {id, text, done}
+let db = null;
+
+function updateProgress() {
+  const starters = GROUPS.flatMap(g => g[1]);
+  const done = starters.filter(([id]) => ticks[id]).length + extras.filter(x => x.done).length;
+  const all = starters.length + extras.length;
+  $("count").textContent = `${done} of ${all} done`;
+  $("fill").style.width = (all ? done / all * 100 : 0) + "%";
+}
+
+function showTicks() {
+  for (const [, items] of GROUPS) for (const [id] of items) {
+    const box = $("c-" + id);
+    box.checked = !!ticks[id];
+    $("row-" + id).classList.toggle("done", !!ticks[id]);
+  }
+  updateProgress();
+}
+
+function showExtras() {
+  $("extras").innerHTML = extras.map(x => `
+    <li class="${x.done ? "done" : ""}"><input type="checkbox" id="x-${esc(x.id)}" data-extra="${esc(x.id)}" ${x.done ? "checked" : ""} ${db ? "" : "disabled"}>
+      <label for="x-${esc(x.id)}">${esc(x.text)}</label>
+      <button type="button" data-remove="${esc(x.id)}" aria-label="Remove ${esc(x.text)}">Remove</button></li>`).join("");
+  updateProgress();
+}
+
+// ===== 7. Saving: one write at a time per item, so quick double-clicks can't clash =====
+const queue = {};
+function save(key, work) { queue[key] = (queue[key] || Promise.resolve()).then(work).catch(failed); }
+function failed(e) { $("status").textContent = "Couldn't save that change. You may only have view access to this page."; console.warn(e); }
+
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (!db) return;
+  if (t.dataset.id) {
+    const id = t.dataset.id, done = t.checked;
+    ticks[id] = done; showTicks();
+    save("t-" + id, () => db.doc("ticks/" + id).set({ done, at: Date.now() }));
+  } else if (t.dataset.extra) {
+    const id = t.dataset.extra, done = t.checked;
+    save("x-" + id, () => db.doc("items/" + id).update({ done }));
+  }
+});
+
+document.addEventListener("click", e => {
+  const id = e.target.dataset?.remove;
+  if (id && db) save("x-" + id, () => db.doc("items/" + id).delete());
+});
+
+$("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const text = $("newItem").value.trim();
+  if (!text || !db) return;
+  $("newItem").value = "";
+  save("add", () => db.collection("items").add({ text, done: false, created: Date.now() }));
+});
+
+// ===== 8. Connect to the shared database and listen for changes, from either of you =====
+(async () => {
+  db = await window.claude?.use?.("db");
+  if (!db) { $("status").textContent = "Ticks can't be saved in this view. Open the page on claude.ai to tick things off."; return; }
+  document.querySelectorAll("#groups input").forEach(b => b.disabled = false);
+  const slow = setTimeout(() => $("status").textContent = "Still reaching your saved ticks. What you see may be out of date.", 10000);
+  const loaded = snap => { if (!snap.metadata.fromCache) { clearTimeout(slow); $("status").textContent = ""; } };
+  const stop = err => { clearTimeout(slow); $("status").textContent = "Saved ticks couldn't be loaded right now."; console.warn(err); };
+
+  db.collection("ticks").onSnapshot(snap => {
+    ticks = {};
+    for (const d of snap.docs) ticks[d.id] = !!d.data().done;
+    showTicks(); loaded(snap);
+  }, stop);
+
+  db.collection("items").orderBy("created").onSnapshot(snap => {
+    extras = snap.docs.map(d => ({ id: d.id, text: String(d.data().text ?? ""), done: !!d.data().done }));
+    showExtras(); loaded(snap);
+  }, stop);
+})();
+
+showTicks();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#newItem').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
