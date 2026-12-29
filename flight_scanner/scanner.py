@@ -326,8 +326,19 @@ class DemoProvider:
 def scan(provider, pairs: list[tuple[date, date | None]], workers: int = 4) -> list[Fare]:
     """Search every pair; skip dates that fail, but stop at once on a ScanAborted."""
     results = []
+    stop = threading.Event()
+
+    def search(pair):
+        if stop.is_set():  # another date already hit a problem every search would hit
+            return None
+        try:
+            return provider.search(*pair)
+        except ScanAborted:
+            stop.set()
+            raise
+
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(provider.search, *pair): pair for pair in pairs}
+        futures = {pool.submit(search, pair): pair for pair in pairs}
         try:
             for fut in as_completed(futures):
                 pair = futures[fut]

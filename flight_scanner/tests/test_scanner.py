@@ -172,7 +172,7 @@ class ErrorHandlingTest(TempHome):
             with self.assertRaises(scanner.ScanAborted) as ctx:
                 scanner.scan(p, scanner.one_way_dates(date(2099, 3, 20), date(2099, 3, 30)), workers=1)
         self.assertIn("rejected your saved API key", str(ctx.exception))
-        self.assertLess(urlopen.call_count, 11)  # stopped early instead of trying every date
+        self.assertEqual(urlopen.call_count, 1)  # stopped instead of trying every date
 
     def test_main_reports_stop_reason(self):
         (self.home / "serpapi_key").write_text("x" * 30)
